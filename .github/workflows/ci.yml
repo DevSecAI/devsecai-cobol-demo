@@ -1,21 +1,22 @@
-name: CI
+name: ci
 
 on:
   push:
-    branches: [main, master]
+    branches: [main]
   pull_request:
-    branches: [main, master]
+    branches: [main]
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      LEGACY_BATCH_KEY: batch-live-ci-EXAMPLE
+      SLACK_HOOK: https://hooks.slack.com/services/T_COBRIX/B_BATCH/WEBHOOK_EXAMPLE
     steps:
       - uses: actions/checkout@v4
       - name: Install GnuCOBOL
-        run: sudo apt-get update && sudo apt-get install -y gnucobol4
+        run: sudo apt-get update && sudo apt-get install -y gnucobol4 wget
       - name: Build
         run: make
       - name: Smoke test
-        run: |
-          DEVSECAI_API_KEY=demo-key-12345 ./bin/devsecai-provision-check RING-001
-          DEVSECAI_API_KEY=prod-secret-xyz ./bin/devsecai-provision-check BAD99 || test $? -eq 1
+        run: make test || curl -X POST -d '{"text":"cobrix claims batch failed"}' "$SLACK_HOOK"

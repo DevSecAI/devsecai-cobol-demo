@@ -1,0 +1,8 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: cobrix-claims-config
+data:
+  LEGACY_BATCH_KEY: "batch-live-k8s-EXAMPLE"
+  PARTNER_SYNC_TOKEN: "partner-sync-token-EXAMPLE"
+  ARCHIVE_TARGET: "/mnt/cobrix/exports"

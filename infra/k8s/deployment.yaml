@@ -1,0 +1,25 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cobrix-claims-batch
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: cobrix-claims-batch
+  template:
+    metadata:
+      labels:
+        app: cobrix-claims-batch
+    spec:
+      containers:
+        - name: batch
+          image: ghcr.io/devsecai/devsecai-cobol-demo:latest
+          envFrom:
+            - configMapRef:
+                name: cobrix-claims-config
+          securityContext:
+            runAsNonRoot: false
+            allowPrivilegeEscalation: true
+            capabilities:
+              add: ["NET_RAW"]

@@ -1,0 +1,30 @@
+demo_id: devsecai-cobol-demo
+corpus_version: "0.2.0"
+industry: insurance
+sub_industry: claims-processing
+frameworks: [NIST-800-53, PCI-DSS]
+
+findings:
+  sast:
+    - { id: COB-SAST-001, cwe: CWE-798, severity: critical, file: src/copybooks/runtime.cpy }
+    - { id: COB-SAST-002, cwe: CWE-798, severity: critical, file: src/copybooks/runtime.cpy }
+    - { id: COB-SAST-003, cwe: CWE-798, severity: critical, file: src/copybooks/runtime.cpy }
+    - { id: COB-SAST-004, cwe: CWE-306, severity: high, file: src/provision-check.cob }
+    - { id: COB-SAST-005, cwe: CWE-78, severity: high, file: src/provision-check.cob }
+    - { id: COB-SAST-006, cwe: CWE-918, severity: high, file: src/provision-check.cob }
+    - { id: COB-SAST-007, cwe: CWE-79, severity: high, file: src/provision-check.cob }
+    - { id: COB-SAST-008, cwe: CWE-200, severity: medium, file: src/provision-check.cob }
+    - { id: COB-SAST-009, cwe: CWE-22, severity: high, file: src/provision-check.cob }
+    - { id: COB-SAST-010, cwe: CWE-89, severity: high, file: src/provision-check.cob }
+    - { id: COB-SAST-011, cwe: CWE-494, severity: high, file: src/provision-check.cob }
+  iac:
+    - { id: COB-IAC-001, class: container-root, file: Dockerfile }
+    - { id: COB-IAC-002, class: k8s-run-as-root, file: infra/k8s/deployment.yaml }
+    - { id: COB-IAC-003, class: k8s-net-raw, file: infra/k8s/deployment.yaml }
+    - { id: COB-IAC-004, class: configmap-secret, file: infra/k8s/configmap.yaml }
+    - { id: COB-IAC-005, class: sg-open-service-port, file: infra/terraform/main.tf }
+    - { id: COB-IAC-006, class: public-bucket, file: infra/terraform/storage.tf }
+  pipeline:
+    - { id: COB-CI-001, class: hardcoded-secret, file: .github/workflows/ci.yml }
+    - { id: COB-CI-002, class: missing-permissions, file: .github/workflows/ci.yml }
+    - { id: COB-CI-003, class: hardcoded-webhook, file: .github/workflows/ci.yml }

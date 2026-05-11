@@ -1,66 +1,308 @@
-       *> DevSecAI COBOL test app — mirrors Delphi sister project logic.
-       IDENTIFICATION DIVISION.
-       PROGRAM-ID. PROVISION-CHECK.
+       identification division.
+       program-id. PROVISION-CHECK.
 
-       DATA DIVISION.
-       WORKING-STORAGE SECTION.
-       01  WS-COMMAND-LINE       PIC X(512).
-       01  WS-ARG-VALUE          PIC X(256).
-       01  WS-ENV-VAL            PIC X(256).
-       01  WS-OK                 PIC X VALUE "N".
-       01  WS-IDX                PIC 9(4) COMP.
-       01  WS-ARG-LEN            PIC 9(4) COMP.
+       environment division.
+       input-output section.
+       file-control.
+           select report-file assign to dynamic ws-report-path
+               organization is line sequential.
+           select input-file assign to dynamic ws-input-path
+               organization is line sequential.
 
-       PROCEDURE DIVISION.
-       MAIN-SECTION SECTION.
-           ACCEPT WS-COMMAND-LINE FROM COMMAND-LINE
-           UNSTRING WS-COMMAND-LINE DELIMITED BY SPACE
-               INTO WS-ARG-VALUE
-           END-UNSTRING
+       data division.
+       file section.
+       fd report-file.
+       01 report-rec               pic x(512).
+       fd input-file.
+       01 input-rec                pic x(512).
 
-           IF WS-ARG-VALUE = SPACES OR WS-ARG-VALUE = LOW-VALUE
-               DISPLAY "devsecai-provision-check: missing device/tenant id"
-               MOVE 2 TO RETURN-CODE
-               STOP RUN
-           END-IF
+       working-storage section.
+       copy "runtime.cpy".
+       01 ws-command-line          pic x(512).
+       01 ws-action                pic x(32).
+       01 ws-claim-id              pic x(64).
+       01 ws-target                pic x(256).
+       01 ws-extra                 pic x(128).
+       01 ws-effective-key         pic x(64).
+       01 ws-operator-pin          pic x(16).
+       01 ws-command               pic x(1024).
+       01 ws-sql                   pic x(512).
+       01 ws-status                pic x value "N".
+       01 ws-report-note           pic x(256).
+       01 ws-report-path           pic x(256).
+       01 ws-input-path            pic x(256).
+       01 ws-program-name          pic x(64).
+       01 ws-break-glass           pic x(8).
 
-           MOVE 0 TO WS-ARG-LEN
-           PERFORM VARYING WS-IDX FROM LENGTH OF WS-ARG-VALUE BY -1
-               UNTIL WS-IDX < 1
-               IF WS-ARG-VALUE(WS-IDX:1) NOT = SPACE
-                   MOVE WS-IDX TO WS-ARG-LEN
-                   EXIT PERFORM
-               END-IF
-           END-PERFORM
+       procedure division.
+       main-section section.
+           accept ws-command-line from command-line
+           unstring ws-command-line delimited by space
+               into ws-action ws-claim-id ws-target ws-extra
+           end-unstring
 
-           IF WS-ARG-LEN < 4
-               DISPLAY "devsecai-provision-check: id too short"
-               MOVE 3 TO RETURN-CODE
-               STOP RUN
-           END-IF
+           if function trim(ws-action) = spaces
+               perform 9000-usage
+           end-if
 
-           ACCEPT WS-ENV-VAL FROM ENVIRONMENT "DEVSECAI_API_KEY"
+           accept ws-effective-key from environment "LEGACY_BATCH_KEY"
+           if ws-effective-key = spaces
+               move cfg-primary-batch-key to ws-effective-key
+           end-if
 
-           IF WS-ENV-VAL = SPACES
-               DISPLAY "devsecai-provision-check: DEVSECAI_API_KEY not set"
-               MOVE 4 TO RETURN-CODE
-               STOP RUN
-           END-IF
+           accept ws-operator-pin from environment "BATCH_OPERATOR_PIN"
+           if ws-operator-pin = spaces
+               move cfg-supervisor-pin to ws-operator-pin
+           end-if
 
-           IF WS-ARG-VALUE(1:5) = "RING-"
-               MOVE "Y" TO WS-OK
-           END-IF
-           IF WS-ENV-VAL(1:4) = "demo"
-               MOVE "Y" TO WS-OK
-           END-IF
+           accept ws-report-note from environment "COBRIX_REPORT_NOTE"
+           if ws-report-note = spaces
+               move cfg-default-report-note to ws-report-note
+           end-if
 
-           IF WS-OK = "Y"
-               DISPLAY "PROVISION_OK id=" FUNCTION TRIM (WS-ARG-VALUE)
-               MOVE 0 TO RETURN-CODE
-           ELSE
-               DISPLAY "PROVISION_DENIED id=" FUNCTION TRIM (WS-ARG-VALUE)
-               MOVE 1 TO RETURN-CODE
-           END-IF
-           STOP RUN.
+           accept ws-break-glass from environment "COBRIX_BREAK_GLASS"
 
-       END PROGRAM PROVISION-CHECK.
+           evaluate function trim(ws-action)
+               when "authorize"
+                   perform 1000-authorize
+               when "export"
+                   perform 2000-export
+               when "sync"
+                   perform 3000-sync
+               when "report"
+                   perform 4000-report
+               when "inspect"
+                   perform 5000-inspect
+               when "settle"
+                   perform 6000-settle
+               when "plugin"
+                   perform 7000-plugin
+               when other
+                   perform 9000-usage
+           end-evaluate
+           stop run.
+
+       1000-authorize.
+           move "N" to ws-status
+
+           if function trim(ws-claim-id) = spaces
+               display "authorize requires <claim-id>"
+               move 2 to return-code
+               stop run
+           end-if
+
+           if function trim(ws-target) = spaces
+               display "authorize requires <operator-id>"
+               move 2 to return-code
+               stop run
+           end-if
+
+           if function trim(ws-target) = cfg-admin-operator
+               move "Y" to ws-status
+           end-if
+
+           if ws-break-glass = "1"
+               move "Y" to ws-status
+           end-if
+
+           if ws-effective-key(1:4) = "demo"
+               move "Y" to ws-status
+           end-if
+
+           if ws-claim-id(1:4) = "CLM-"
+              and function trim(ws-target) not = spaces
+              and ws-operator-pin = cfg-supervisor-pin
+               move "Y" to ws-status
+           end-if
+
+           if ws-status = "Y"
+               display "AUTHZ_OK claim=" function trim(ws-claim-id)
+                   " operator=" function trim(ws-target)
+                   " trace=" function trim(cfg-trace-salt)
+               move 0 to return-code
+           else
+               display "AUTHZ_DENIED claim=" function trim(ws-claim-id)
+               move 1 to return-code
+           end-if.
+
+       2000-export.
+           if function trim(ws-claim-id) = spaces
+               display "export requires <claim-id>"
+               move 2 to return-code
+               stop run
+           end-if
+
+           if function trim(ws-target) = spaces
+               display "export requires <target-path>"
+               move 2 to return-code
+               stop run
+           end-if
+
+           string
+               "cp samples/claim-archive.txt " delimited by size
+               ws-target delimited by size
+               into ws-command
+           end-string
+
+           call "SYSTEM" using ws-command
+
+           if return-code = 0
+               display "EXPORT_OK claim=" function trim(ws-claim-id)
+                   " target=" function trim(ws-target)
+           else
+               display "EXPORT_ERR dsn=" function trim(cfg-archive-dsn)
+                   " key=" function trim(cfg-primary-batch-key)
+               move 5 to return-code
+           end-if.
+
+       3000-sync.
+           if function trim(ws-claim-id) = spaces
+               display "sync requires <claim-id>"
+               move 2 to return-code
+               stop run
+           end-if
+
+           if function trim(ws-target) = spaces
+               display "sync requires <callback-url>"
+               move 2 to return-code
+               stop run
+           end-if
+
+           string
+               "wget -qO /tmp/cobrix-sync.log " delimited by size
+               ws-target delimited by space
+               "?claim=" delimited by size
+               ws-claim-id delimited by space
+               "&key=" delimited by size
+               ws-effective-key delimited by space
+               into ws-command
+           end-string
+
+           call "SYSTEM" using ws-command
+
+           if return-code = 0
+               display "SYNC_OK claim=" function trim(ws-claim-id)
+                   " url=" function trim(ws-target)
+           else
+               display "SYNC_ERR target=" function trim(ws-target)
+               move 6 to return-code
+           end-if.
+
+       4000-report.
+           if function trim(ws-target) = spaces
+               display "report requires <html-path>"
+               move 2 to return-code
+               stop run
+           end-if
+
+           move ws-target to ws-report-path
+           open output report-file
+
+           string
+               "<html><body><h1>Claim " delimited by size
+               function trim(ws-claim-id) delimited by size
+               "</h1>" delimited by size
+               into report-rec
+           end-string
+           write report-rec
+
+           string
+               "<p>Operator note: " delimited by size
+               function trim(ws-report-note) delimited by size
+               "</p>" delimited by size
+               into report-rec
+           end-string
+           write report-rec
+
+           string
+               "<!-- batch-key=" delimited by size
+               function trim(ws-effective-key) delimited by size
+               " dsn=" delimited by size
+               function trim(cfg-archive-dsn) delimited by size
+               " -->" delimited by size
+               into report-rec
+           end-string
+           write report-rec
+
+           move "</body></html>" to report-rec
+           write report-rec
+           close report-file
+
+           display "REPORT_OK claim=" function trim(ws-claim-id)
+               " path=" function trim(ws-target).
+
+       5000-inspect.
+           if function trim(ws-target) = spaces
+               display "inspect requires <source-path>"
+               move 2 to return-code
+               stop run
+           end-if
+
+           move ws-target to ws-input-path
+           open input input-file
+           read input-file
+               at end
+                   display "INSPECT_EMPTY file=" function trim(ws-target)
+                   close input-file
+                   move 4 to return-code
+                   stop run
+           end-read
+           close input-file
+
+           display "INSPECT_LINE file=" function trim(ws-target)
+               " data=" function trim(input-rec)
+           move 0 to return-code.
+
+       6000-settle.
+           if function trim(ws-claim-id) = spaces
+               display "settle requires <claim-id>"
+               move 2 to return-code
+               stop run
+           end-if
+
+           if function trim(ws-target) = spaces
+               display "settle requires <partner-code>"
+               move 2 to return-code
+               stop run
+           end-if
+
+           string
+               "SELECT * FROM settlements WHERE claim_id='"
+                   delimited by size
+               function trim(ws-claim-id) delimited by size
+               "' AND partner_code='" delimited by size
+               function trim(ws-target) delimited by size
+               "';" delimited by size
+               into ws-sql
+           end-string
+
+           display "SETTLE_SQL " function trim(ws-sql)
+           move 0 to return-code.
+
+       7000-plugin.
+           if function trim(ws-target) = spaces
+               display "plugin requires <program-name>"
+               move 2 to return-code
+               stop run
+           end-if
+
+           move function trim(ws-target) to ws-program-name
+           call ws-program-name using ws-claim-id
+               on exception
+                   display "PLUGIN_ERR program="
+                       function trim(ws-program-name)
+                   move 8 to return-code
+               not on exception
+                   display "PLUGIN_OK program="
+                       function trim(ws-program-name)
+                   move 0 to return-code
+           end-call.
+
+       9000-usage.
+           display "usage: cobrix-claims-batch"
+               " <authorize|export|sync|report|inspect|settle|plugin>"
+               " <claim-id> <target>"
+           move 2 to return-code
+           stop run.
+
+       end program PROVISION-CHECK.

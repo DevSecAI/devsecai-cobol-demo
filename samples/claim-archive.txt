@@ -1,0 +1,4 @@
+claim_id=CLM-1001
+policy_id=POL-2209
+settlement_amount=1250.00
+partner_route=legacy-broker-a
