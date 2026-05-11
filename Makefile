@@ -1,5 +1,5 @@
 COBC     ?= cobc
-COBFLAGS ?= -Wall -O2 -x
+COBFLAGS ?= -Wall -O2 -x -free
 BINDIR   := bin
 TARGET   := $(BINDIR)/devsecai-provision-check
 SRC      := src/provision-check.cob
