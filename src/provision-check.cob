@@ -33,6 +33,16 @@
        01 ws-input-path            pic x(256).
        01 ws-program-name          pic x(64).
        01 ws-break-glass           pic x(8).
+       01 ws-url-valid             pic x value "N".
+       01 ws-char-idx              pic 9(4) comp.
+       01 ws-char                  pic x.
+       01 ws-target-len            pic 9(4) comp.
+       01 ws-escaped-target        pic x(512).
+       01 ws-escaped-claim         pic x(128).
+       01 ws-escaped-key           pic x(128).
+       01 ws-esc-tgt-idx           pic 9(4) comp.
+       01 ws-esc-clm-idx           pic 9(4) comp.
+       01 ws-esc-key-idx           pic 9(4) comp.
 
        procedure division.
        main-section section.
@@ -168,13 +178,23 @@
                stop run
            end-if
 
+           perform 3100-validate-url
+           if ws-url-valid = "N"
+               display "SYNC_ERR invalid URL format"
+               move 2 to return-code
+               stop run
+           end-if
+
+           perform 3200-escape-shell-args
+
            string
-               "wget -qO /tmp/cobrix-sync.log " delimited by size
-               ws-target delimited by space
+               "wget -qO /tmp/cobrix-sync.log '" delimited by size
+               function trim(ws-escaped-target) delimited by size
                "?claim=" delimited by size
-               ws-claim-id delimited by space
+               function trim(ws-escaped-claim) delimited by size
                "&key=" delimited by size
-               ws-effective-key delimited by space
+               function trim(ws-escaped-key) delimited by size
+               "'" delimited by size
                into ws-command
            end-string
 
@@ -187,6 +207,76 @@
                display "SYNC_ERR target=" function trim(ws-target)
                move 6 to return-code
            end-if.
+
+       3100-validate-url.
+           move "N" to ws-url-valid
+           move function length(function trim(ws-target))
+               to ws-target-len
+
+           if ws-target-len < 10
+               exit paragraph
+           end-if
+
+           if ws-target(1:7) = "http://"
+              or ws-target(1:8) = "https://"
+               move "Y" to ws-url-valid
+           end-if.
+
+       3200-escape-shell-args.
+           move spaces to ws-escaped-target
+           move spaces to ws-escaped-claim
+           move spaces to ws-escaped-key
+           move 1 to ws-esc-tgt-idx
+           move 1 to ws-esc-clm-idx
+           move 1 to ws-esc-key-idx
+
+           perform varying ws-char-idx from 1 by 1
+               until ws-char-idx > function length(
+                   function trim(ws-target))
+               move ws-target(ws-char-idx:1) to ws-char
+               if ws-char = "'" or ws-char = "\" or ws-char = "$"
+                  or ws-char = "`" or ws-char = "!" or ws-char = ";"
+                  or ws-char = "&" or ws-char = "|" or ws-char = "("
+                  or ws-char = ")" or ws-char = "<" or ws-char = ">"
+                  or ws-char = " " or ws-char = x"22"
+                   move "_" to ws-escaped-target(ws-esc-tgt-idx:1)
+               else
+                   move ws-char to ws-escaped-target(ws-esc-tgt-idx:1)
+               end-if
+               add 1 to ws-esc-tgt-idx
+           end-perform
+
+           perform varying ws-char-idx from 1 by 1
+               until ws-char-idx > function length(
+                   function trim(ws-claim-id))
+               move ws-claim-id(ws-char-idx:1) to ws-char
+               if ws-char = "'" or ws-char = "\" or ws-char = "$"
+                  or ws-char = "`" or ws-char = "!" or ws-char = ";"
+                  or ws-char = "&" or ws-char = "|" or ws-char = "("
+                  or ws-char = ")" or ws-char = "<" or ws-char = ">"
+                  or ws-char = " " or ws-char = x"22"
+                   move "_" to ws-escaped-claim(ws-esc-clm-idx:1)
+               else
+                   move ws-char to ws-escaped-claim(ws-esc-clm-idx:1)
+               end-if
+               add 1 to ws-esc-clm-idx
+           end-perform
+
+           perform varying ws-char-idx from 1 by 1
+               until ws-char-idx > function length(
+                   function trim(ws-effective-key))
+               move ws-effective-key(ws-char-idx:1) to ws-char
+               if ws-char = "'" or ws-char = "\" or ws-char = "$"
+                  or ws-char = "`" or ws-char = "!" or ws-char = ";"
+                  or ws-char = "&" or ws-char = "|" or ws-char = "("
+                  or ws-char = ")" or ws-char = "<" or ws-char = ">"
+                  or ws-char = " " or ws-char = x"22"
+                   move "_" to ws-escaped-key(ws-esc-key-idx:1)
+               else
+                   move ws-char to ws-escaped-key(ws-esc-key-idx:1)
+               end-if
+               add 1 to ws-esc-key-idx
+           end-perform.
 
        4000-report.
            if function trim(ws-target) = spaces
