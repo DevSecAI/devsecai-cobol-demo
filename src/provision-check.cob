@@ -33,6 +33,10 @@
        01 ws-input-path            pic x(256).
        01 ws-program-name          pic x(64).
        01 ws-break-glass           pic x(8).
+       01 ws-source-path           pic x(256).
+       01 ws-target-validated      pic x value "N".
+       01 ws-char-idx              pic 9(3).
+       01 ws-char                  pic x.
 
        procedure division.
        main-section section.
@@ -138,13 +142,38 @@
                stop run
            end-if
 
-           string
-               "cp samples/claim-archive.txt " delimited by size
-               ws-target delimited by size
-               into ws-command
-           end-string
+           move "N" to ws-target-validated
+           perform varying ws-char-idx from 1 by 1
+               until ws-char-idx > function length(
+                   function trim(ws-target))
+               move ws-target(ws-char-idx:1) to ws-char
+               if ws-char = ";" or ws-char = "|" or ws-char = "&"
+                  or ws-char = "$" or ws-char = "`" or ws-char = "!"
+                  or ws-char = "(" or ws-char = ")" or ws-char = "<"
+                  or ws-char = ">" or ws-char = "'" or ws-char = '"'
+                  or ws-char = "\" or ws-char = x"0A" or ws-char = x"0D"
+                   display "EXPORT_ERR invalid character in target-path"
+                   move 2 to return-code
+                   stop run
+               end-if
+           end-perform
+           move "Y" to ws-target-validated
 
-           call "SYSTEM" using ws-command
+           move "samples/claim-archive.txt" to ws-source-path
+           move function trim(ws-target) to ws-input-path
+           open input input-file
+           open output report-file
+
+           perform until exit
+               read input-file into report-rec
+                   at end
+                       exit perform
+               end-read
+               write report-rec
+           end-perform
+
+           close input-file
+           close report-file
 
            if return-code = 0
                display "EXPORT_OK claim=" function trim(ws-claim-id)
