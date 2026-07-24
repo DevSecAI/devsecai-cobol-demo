@@ -266,17 +266,13 @@
                stop run
            end-if
 
-           string
-               "SELECT * FROM settlements WHERE claim_id='"
-                   delimited by size
-               function trim(ws-claim-id) delimited by size
-               "' AND partner_code='" delimited by size
-               function trim(ws-target) delimited by size
-               "';" delimited by size
-               into ws-sql
-           end-string
+           exec sql
+               SELECT * FROM settlements
+               WHERE claim_id = :ws-claim-id
+               AND partner_code = :ws-target
+           end-exec
 
-           display "SETTLE_SQL " function trim(ws-sql)
+           display "SETTLE_SQL executed with claim_id and partner_code"
            move 0 to return-code.
 
        7000-plugin.
