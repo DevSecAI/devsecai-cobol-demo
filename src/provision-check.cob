@@ -33,6 +33,10 @@
        01 ws-input-path            pic x(256).
        01 ws-program-name          pic x(64).
        01 ws-break-glass           pic x(8).
+       01 ws-url-valid             pic x value "N".
+       01 ws-char-idx              pic 9(4) comp.
+       01 ws-char                  pic x.
+       01 ws-target-len            pic 9(4) comp.
 
        procedure division.
        main-section section.
@@ -168,13 +172,28 @@
                stop run
            end-if
 
+           perform 3100-validate-url
+           if ws-url-valid = "N"
+               display "SYNC_ERR invalid URL format"
+               move 2 to return-code
+               stop run
+           end-if
+
+           perform 3200-validate-claim-id
+           if ws-url-valid = "N"
+               display "SYNC_ERR invalid claim-id format"
+               move 2 to return-code
+               stop run
+           end-if
+
            string
                "wget -qO /tmp/cobrix-sync.log " delimited by size
-               ws-target delimited by space
-               "?claim=" delimited by size
-               ws-claim-id delimited by space
+               "--post-data='claim=" delimited by size
+               function trim(ws-claim-id) delimited by size
                "&key=" delimited by size
-               ws-effective-key delimited by space
+               function trim(ws-effective-key) delimited by size
+               "' " delimited by size
+               ws-target delimited by space
                into ws-command
            end-string
 
@@ -187,6 +206,61 @@
                display "SYNC_ERR target=" function trim(ws-target)
                move 6 to return-code
            end-if.
+
+       3100-validate-url.
+           move "N" to ws-url-valid
+           move function length(function trim(ws-target))
+               to ws-target-len
+
+           if ws-target-len < 10 or ws-target-len > 256
+               exit paragraph
+           end-if
+
+           if ws-target(1:7) not = "http://"
+              and ws-target(1:8) not = "https://"
+               exit paragraph
+           end-if
+
+           perform varying ws-char-idx from 1 by 1
+               until ws-char-idx > ws-target-len
+               move ws-target(ws-char-idx:1) to ws-char
+               if ws-char = "'"
+                  or ws-char = '"'
+                  or ws-char = ";"
+                  or ws-char = "`"
+                  or ws-char = "$"
+                  or ws-char = "|"
+                  or ws-char = "&" and ws-char-idx > 1
+                  or ws-char = "<"
+                  or ws-char = ">"
+                   exit paragraph
+               end-if
+           end-perform
+
+           move "Y" to ws-url-valid.
+
+       3200-validate-claim-id.
+           move "N" to ws-url-valid
+           move function length(function trim(ws-claim-id))
+               to ws-target-len
+
+           if ws-target-len < 1 or ws-target-len > 64
+               exit paragraph
+           end-if
+
+           perform varying ws-char-idx from 1 by 1
+               until ws-char-idx > ws-target-len
+               move ws-claim-id(ws-char-idx:1) to ws-char
+               if (ws-char < "0" or ws-char > "9")
+                  and (ws-char < "A" or ws-char > "Z")
+                  and (ws-char < "a" or ws-char > "z")
+                  and ws-char not = "-"
+                  and ws-char not = "_"
+                   exit paragraph
+               end-if
+           end-perform
+
+           move "Y" to ws-url-valid.
 
        4000-report.
            if function trim(ws-target) = spaces
